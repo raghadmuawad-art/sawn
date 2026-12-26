@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sawn | صون</title>
+<link rel="icon" href="logo.png">
+<style>
+  :root { --green:#1f6b50; --mid:#4f826e; --soft:#c3dccf; --sand:#dbb96c; --paper:#f1f1ef; --ink:#15231d; --risk:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui, "Segoe UI", Tahoma, sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:10px 24px; background:var(--paper); border-bottom:6px solid var(--mid); }
+  header img { width:104px; height:64px; object-fit:contain; }
+  h1 { margin:0; font-size:1.5rem; } header p { margin:0; color:#43544c; }
+  #mode { margin-left:auto; font-size:.875rem; color:#43544c; text-align:right; max-width:22rem; }
+  main { max-width:1200px; margin:auto; padding:24px; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+  button { font:inherit; border:0; border-radius:999px; padding:8px 18px; background:var(--soft); color:var(--ink); cursor:pointer; }
+  button:hover { background:#aed0bf; } button:focus-visible { outline:3px solid var(--sand); outline-offset:2px; }
+  nav button[aria-pressed=true] { background:var(--green); color:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:20px; }
+  .card { background:#fff; border-radius:8px; overflow:hidden; border:2px solid transparent; }
+  .card.risk { border-color:var(--risk); }
+  .card img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; background:#ccc; }
+  .card div { padding:12px 14px; } .card h2 { margin:0; font-size:1.0625rem; } .card p { margin:2px 0 0; }
+  .risk-text { color:var(--risk); font-weight:600; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .empty { padding:48px 0; color:#43544c; }
+  dialog { border:0; border-radius:10px; padding:0; width:min(720px,94vw); color:var(--ink); }
+  dialog::backdrop { background:rgba(10,25,18,.7); }
+  dialog img { display:block; width:100%; } dialog section { padding:18px 22px 22px; }
+  dialog h2 { margin:0 0 4px; color:var(--risk); } dialog p { margin:0; }
+  #confirm { background:var(--risk); color:#fff; }
+  @media (max-width:600px) { #mode { display:none; } main { padding:16px; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="Sawn logo">
+  <div><h1>Sawn</h1><p>AI-powered emergency alarm system</p></div>
+  <p id="mode"></p>
+</header>
+<main>
+  <nav id="tabs" aria-label="Filter reports"></nav>
+  <div id="content" class="grid"></div>
+</main>
+<dialog id="alert" aria-labelledby="alertTitle">
+  <img id="alertImage" alt="Camera view">
+  <section>
+    <h2 id="alertTitle">Unstable: human risk</h2>
+    <p id="alertText"></p>
+    <div class="actions">
+      <button id="confirm">Confirm</button><button id="suspend">Suspend</button>
+      <button id="cancel">Cancel</button><button id="skip">Skip</button>
+    </div>
+  </section>
+</dialog>
+<script>
+const TABS = ["all cameras", "issued", "in progress", "confirmed", "cancelled"];
+const NEXT = { confirm: "confirmed", cancel: "cancelled", suspend: "in progress" };
+const $ = id => document.getElementById(id);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+let tab = TABS[0], state = { cameras: [], reports: [] }, seen = new Set(), current = null, demo = null, started = 0, shown = "";
+
+// With the Python server we ask its API. On a static host we replay demo/demo.json.
+async function load() {
+  if (!demo) {
+    try {
+      const r = await fetch("api/state");
+      if (!r.ok) throw 0;
+      state = await r.json();
+      $("mode").textContent = "Live: analysing cameras now";
+    } catch {
+      demo = await (await fetch("demo/demo.json")).json();
+      state.cameras = demo.map(c => ({ ...c, status: "Stable" }));
+      started = Date.now();
+      $("mode").textContent = "Recorded demo with synthetic figures. Run the Python app for live analysis.";
+    }
+  }
+  if (demo) replay();
+  render();
+  notify();
+}
+function replay() {
+  const t = (Date.now() - started) / 1000;
+  demo.forEach(c => c.alerts.forEach(a => {
+    const key = c.id + a.kind;
+    if (t >= a.at && !state.reports.some(r => r.key === key)) {
+      state.cameras[c.id].status = "Unstable - human risk";
+      state.reports.push({ key, id: state.reports.length + 1, camera: c.id, location: c.location, kind: a.kind,
+        detail: a.detail, time: new Date().toLocaleTimeString("en-GB"), state: "issued" });
+    }
+  }));
+}
+async function act(id, action) {
+  if (demo) state.reports.find(r => r.id === id).state = NEXT[action];
+  else await fetch(`api/reports/${id}/${action}`, { method: "POST" });
+  await load();
+}
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function card(camera, title, lines, risk) {
+  const c = el("article", "", "card" + (risk ? " risk" : "")), img = el("img"), box = el("div");
+  img.src = camera.image; img.alt = "Camera: " + camera.location;
+  box.append(el("h2", title), ...lines.map(([t, cls]) => el("p", t, cls)));
+  c.append(img, box); return c;
+}
+function render() {
+  const key = JSON.stringify([tab, state.cameras.map(c => c.status), state.reports.map(r => r.state)]);
+  if (key === shown) return;  // nothing changed, keep the video images running
+  shown = key;
+  $("tabs").replaceChildren(...TABS.map(t => {
+    const n = state.reports.filter(r => r.state === t).length;
+    const b = el("button", cap(t) + (n ? ` (${n})` : ""));
+    b.setAttribute("aria-pressed", t === tab); b.onclick = () => { tab = t; render(); }; return b;
+  }));
+  if (tab === TABS[0]) {
+    $("content").replaceChildren(...state.cameras.map(c => {
+      const risk = c.status !== "Stable";
+      return card(c, c.location, [["Status: " + c.status, risk ? "risk-text" : ""]], risk);
+    }));
+    return;
+  }
+  const list = state.reports.filter(r => r.state === tab).reverse();
+  $("content").replaceChildren(...(list.length ? list.map(r => {
+    const c = card(state.cameras[r.camera], r.location, [["Time: " + r.time], [r.detail, "risk-text"]], r.state === "issued");
+    if (r.state === "issued" || r.state === "in progress") {
+      const a = el("div", "", "actions"); a.style.paddingTop = 0; a.style.marginTop = 0;
+      ["confirm", "cancel"].forEach(x => { const b = el("button", cap(x)); b.onclick = () => act(r.id, x); a.append(b); });
+      c.append(a);
+    }
+    return c;
+  }) : [el("p", `No ${tab} reports.`, "empty")]));
+}
+function notify() {
+  if ($("alert").open) return;
+  current = state.reports.find(r => r.state === "issued" && !seen.has(r.id));
+  if (!current) return;
+  seen.add(current.id);
+  $("alertImage").src = state.cameras[current.camera].image;
+  $("alertText").textContent = `${current.location}, ${current.time}. ${current.detail}.`;
+  $("alert").showModal();
+}
+for (const a of ["confirm", "suspend", "cancel"]) $(a).onclick = () => { $("alert").close(); act(current.id, a); };
+$("skip").onclick = () => $("alert").close();
+load(); setInterval(load, 1000);
+</script>
+</body>
+</html>

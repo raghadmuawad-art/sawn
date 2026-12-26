@@ -1,0 +1,44 @@
+[
+  {
+    "id": 0,
+    "location": "Back stairs",
+    "image": "demo/back-stairs.webp",
+    "alerts": [
+      {
+        "kind": "fall",
+        "at": 6.47,
+        "detail": "A person went down and is not getting up"
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "location": "Classroom 4",
+    "image": "demo/classroom-4.webp",
+    "alerts": []
+  },
+  {
+    "id": 2,
+    "location": "Classroom 6",
+    "image": "demo/classroom-6.webp",
+    "alerts": [
+      {
+        "kind": "agitation",
+        "at": 4.4,
+        "detail": "Sudden, disordered movement between people"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "location": "Library",
+    "image": "demo/library.webp",
+    "alerts": []
+  },
+  {
+    "id": 4,
+    "location": "Second hallway",
+    "image": "demo/second-hallway.webp",
+    "alerts": []
+  }
+]
