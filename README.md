@@ -4,6 +4,8 @@
 
 > صون: نظام إنذار ذكي يراقب الكاميرات، يكتشف الحالات الخطرة مثل السقوط أو العراك، ويعرض الموقع والوقت للمشغّل عشان يأكد البلاغ أو يلغيه.
 
+**[See the recorded demo](https://raghadmuawad-art.github.io/sawn/)**: the first alert appears after about 4 seconds.
+
 ![Alert](docs/alert.png)
 
 ## Background
